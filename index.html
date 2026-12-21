@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12233f">
+<title>Quick SOS</title>
+<meta name="description" content="A professional mobile emergency alert page. A pinned SOS button opens WhatsApp, SMS and call actions for your saved emergency contacts with a ready message that includes your name. Navy and signal red, phone-first, also called panic button or emergency contact alert.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; }
+  :root { color-scheme: light dark; }
+
+  /* Layout: app bar, status strip, SOS panel, message, contacts. SOS bar pinned to the bottom; alert sheet with per-contact actions and progress. */
+  :root {
+    --bg: #f3f5f9;
+    --surface: #ffffff;
+    --fg: #0f1b2d;
+    --muted: #5a6779;
+    --line: #dde3ec;
+    --navy: #12233f;
+    --on-navy: #ffffff;
+    --sos: #d12b1f;
+    --sos-deep: #a31d14;
+    --on-sos: #ffffff;
+    --wa: #0f8a4b;
+    --ok: #0f8a4b;
+    --ok-bg: #e3f4ea;
+    --warn-bg: #fff3d6;
+    --warn: #7a5200;
+    --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1424; --surface: #131f35; --fg: #eaf0fa; --muted: #98a6bb; --line: #26354f;
+      --navy: #1b3157; --sos: #ee4638; --sos-deep: #b6281c; --wa: #34c77b; --ok: #34c77b; --ok-bg: #12301f;
+      --warn-bg: #3a2c0b; --warn: #f2cf7a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1424; --surface: #131f35; --fg: #eaf0fa; --muted: #98a6bb; --line: #26354f;
+    --navy: #1b3157; --sos: #ee4638; --sos-deep: #b6281c; --wa: #34c77b; --ok: #34c77b; --ok-bg: #12301f;
+    --warn-bg: #3a2c0b; --warn: #f2cf7a; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.45;
+    padding-block: 0 112px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01em; }
+  :focus-visible { outline: 3px solid var(--sos); outline-offset: 2px; }
+  button { font-family: inherit; }
+
+  /* App bar */
+  .appbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .mark { width: 34px; height: 34px; border-radius: 9px; background: var(--navy); color: var(--on-navy); display: grid; place-items: center;
+    font-family: var(--font-display); font-weight: 800; font-size: .8rem; letter-spacing: .02em; flex: none; }
+  .brand h1 { font-size: 1.15rem; font-weight: 700; }
+  .brand p { margin: 0; font-size: .75rem; color: var(--muted); }
+  .e112 { flex: none; text-decoration: none; color: var(--on-navy); background: var(--navy); border-radius: 10px; padding: 9px 12px;
+    font-size: .8rem; font-weight: 600; line-height: 1.15; text-align: center; }
+  .e112 span { display: block; font-weight: 400; font-size: .68rem; opacity: .75; }
+
+  /* Status */
+  .status { display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 10px 12px; font-size: .88rem; font-weight: 500; }
+  .status.ready { background: var(--ok-bg); color: var(--ok); }
+  .status.setup { background: var(--warn-bg); color: var(--warn); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .panel > h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
+
+  /* SOS panel */
+  .hero { display: grid; place-items: center; gap: 10px; padding: 20px 16px 16px; text-align: center; }
+  .sos { width: min(56vw, 210px, 30vh); aspect-ratio: 1; border-radius: 50%; border: 0; cursor: pointer; color: var(--on-sos);
+    background: radial-gradient(circle at 35% 28%, var(--sos), var(--sos-deep));
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(1.8rem, 5vh, 2.6rem); letter-spacing: .06em;
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--sos) 14%, transparent), 0 0 0 19px color-mix(in srgb, var(--sos) 7%, transparent);
+    -webkit-tap-highlight-color: transparent; }
+  .sos:active { transform: scale(.97); }
+  .hero p { margin: 8px 0 0; color: var(--muted); font-size: .88rem; max-width: 30ch; }
+
+  /* Message */
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--bg); padding: 4px; border-radius: 12px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); border-radius: 9px; padding: 10px 4px; font-size: .86rem; font-weight: 600; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(15,27,45,.15); }
+  label.f { display: block; font-size: .78rem; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+  textarea, input.t { width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px;
+    padding: 11px 12px; font: inherit; font-size: 16px; }
+  textarea { min-height: 78px; resize: vertical; }
+
+  /* Contacts */
+  .contact { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .contact:first-of-type { padding-top: 0; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--navy); color: var(--on-navy); display: grid; place-items: center;
+    font-weight: 700; font-size: .9rem; flex: none; }
+  .contact .who { flex: 1; min-width: 0; }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .tag { display: inline-block; margin-left: 6px; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--ok-bg); color: var(--ok); padding: 2px 7px; border-radius: 999px; vertical-align: 1px; }
+  .num { color: var(--muted); font-size: .84rem; font-variant-numeric: tabular-nums; user-select: all; }
+  .del { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 8px; padding: 7px 10px; font-size: .8rem; cursor: pointer; }
+  .empty { color: var(--muted); font-size: .92rem; padding-bottom: 14px; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  form input { min-width: 0; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 12px; font: inherit; font-size: 16px; }
+  form input.wide { grid-column: 1 / -1; }
+  form button { grid-column: 1 / -1; border: 0; border-radius: 10px; padding: 13px; background: var(--navy); color: var(--on-navy); font-weight: 600; cursor: pointer; }
+  .hint { color: var(--muted); font-size: .78rem; margin: 10px 0 0; }
+
+  /* Pinned bar */
+  .sos-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    background: linear-gradient(to top, var(--bg) 72%, transparent); }
+  .sos-bar button { width: 100%; max-width: 480px; border: 0; border-radius: 14px; padding: 18px; cursor: pointer; background: var(--sos); color: var(--on-sos);
+    font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; letter-spacing: .08em; box-shadow: 0 8px 22px color-mix(in srgb, var(--sos) 40%, transparent); }
+
+  /* Alert sheet */
+  .scrim { position: fixed; inset: 0; background: rgba(8,16,30,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+  .sheet { width: 100%; max-width: 520px; max-height: 92%; overflow-y: auto; background: var(--bg); border-radius: 22px 22px 0 0;
+    padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .sheet h2 { font-size: 1.3rem; }
+  .progress { font-size: .8rem; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+  .msg { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: .86rem; color: var(--muted); margin: 10px 0 14px; overflow-wrap: anywhere; }
+  .person { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .person.done { border-color: var(--ok); }
+  .ph { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .ph .who { flex: 1; min-width: 0; }
+  .opened { font-size: .74rem; font-weight: 700; color: var(--ok); background: var(--ok-bg); padding: 3px 8px; border-radius: 999px; }
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .act { text-decoration: none; text-align: center; border-radius: 10px; padding: 14px 6px; font-weight: 600; font-size: .92rem; border: 1px solid var(--line); color: var(--fg); background: var(--bg); }
+  .act.wa { background: var(--wa); color: #fff; border-color: var(--wa); }
+  .act.call { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+  .act.big { display: block; margin-bottom: 10px; background: var(--sos); border-color: var(--sos); color: #fff; }
+  .row { display: flex; gap: 8px; margin-top: 4px; }
+  .row button { flex: 1; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 12px; font-weight: 500; cursor: pointer; }
+  .note { font-size: .78rem; color: var(--muted); margin: 12px 0 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  [hidden] { display: none !important; }
+  .act, .seg button, .del, .row button, form button { min-height: 44px; }
+  .act { display: flex; align-items: center; justify-content: center; }
+
+  /* Small phones */
+  @media (max-width: 360px) {
+    body { font-size: 15px; }
+    .brand p { display: none; }
+    .e112 { padding: 8px 10px; }
+    .actions { gap: 6px; }
+    .act { font-size: .84rem; padding: 12px 4px; }
+    .seg button { font-size: .8rem; }
+    form { grid-template-columns: 1fr; }
+    .sos-bar button { font-size: 1rem; letter-spacing: .05em; padding: 16px 10px; }
+  }
+  /* Short screens */
+  @media (max-height: 680px) {
+    .hero { padding: 12px; gap: 4px; }
+    .hero p { display: none; }
+    .sos { width: min(44vw, 160px, 26vh); }
+  }
+  /* Landscape phones */
+  @media (orientation: landscape) and (max-height: 520px) {
+    .hero { grid-auto-flow: column; justify-content: center; text-align: left; gap: 20px; }
+    .hero p { display: block; }
+    .sos-bar button { padding: 12px; }
+    .sheet { max-height: 96%; }
+    body { padding-bottom: 84px; }
+  }
+  /* Tablets and desktop */
+  @media (min-width: 768px) {
+    body { padding-top: 16px; }
+    main, .sos-bar button { max-width: 520px; }
+    .scrim { align-items: center; }
+    .sheet { border-radius: 22px; max-height: 88%; }
+  }
+  /* Mouse devices */
+  @media (hover: hover) {
+    .act:hover, .del:hover, .row button:hover, form button:hover, .e112:hover, .seg button:hover { filter: brightness(1.08); }
+    .sos:hover, .sos-bar button:hover { filter: brightness(1.06); }
+  }
+  @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .22s ease-out; } @keyframes up { from { transform: translateY(30px); opacity: 0; } } }
+</style>
+</head>
+<body>
+
+
+<main>
+  <div class="appbar">
+    <div class="brand">
+      <div class="mark">SOS</div>
+      <div><h1>Quick SOS</h1><p>Emergency contact alert</p></div>
+    </div>
+    <a class="e112" href="tel:112">Call 112<span>Emergency</span></a>
+  </div>
+
+  <div class="status setup" id="status"></div>
+
+  <section class="panel hero">
+    <button class="sos" id="sos" type="button" aria-label="Send SOS">SOS</button>
+    <p>Tap to open WhatsApp, SMS or a call to your emergency contacts.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Message</h2>
+    <div class="seg" id="chips" role="group" aria-label="Message type"></div>
+    <label class="f" for="msg">Message text</label>
+    <textarea id="msg"></textarea>
+    <label class="f" for="me">Your name (added to the message)</label>
+    <input class="t" id="me" placeholder="e.g. Mad" maxlength="30" autocomplete="name">
+  </section>
+
+  <section class="panel">
+    <h2>Emergency contacts</h2>
+    <div id="list"></div>
+    <form id="add" autocomplete="off">
+      <input id="cname" placeholder="Name" aria-label="Contact name" required maxlength="40">
+      <input id="crel" placeholder="Relation (optional)" aria-label="Relation" maxlength="24">
+      <input id="cnum" class="wide" placeholder="Phone, e.g. 9876543210" aria-label="Contact phone" inputmode="tel" required maxlength="18">
+      <button type="submit">Save contact</button>
+    </form>
+    <p class="hint">Saved only on this phone. The first contact is marked Primary. 10-digit numbers get +91 added.</p>
+  </section>
+</main>
+
+<div class="sos-bar"><button type="button" id="sos2">SOS &middot; ALERT MY CONTACTS</button></div>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
+    <div class="sheet-head"><h2 id="st">Alert your contacts</h2><span class="progress" id="progress"></span></div>
+    <p class="msg" id="preview"></p>
+    <div id="people"></div>
+    <div class="row">
+      <button type="button" id="copy">Copy message</button>
+      <button type="button" id="close">Close</button>
+    </div>
+    <p class="note">Each button opens WhatsApp, Messages or the dialer with everything filled in. Press send or call there. "Opened" only means you tapped it. A web page cannot send on its own.</p>
+  </div>
+</div>
+
+<script>
+  const TYPES = [
+    { id: "sick", label: "I'm sick", text: "SOS: I am feeling sick and need help. Please call me or come to me as soon as you can." },
+    { id: "help", label: "Need help", text: "SOS: I need help right now. Please call me immediately." },
+    { id: "danger", label: "Unsafe", text: "SOS: I am not safe. Please call me or call 112 for me right away." }
+  ];
+  let contacts = load("sos-contacts", []);
+  let type = load("sos-type", "sick");
+  let custom = load("sos-custom", "");
+  let me = load("sos-me", "");
+  let opened = {};
+
+  function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  const $ = id => document.getElementById(id);
+  const norm = n => { const d = String(n).replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
+  const base = () => (custom.trim() || TYPES.find(t => t.id === type).text);
+  const message = () => base() + (me.trim() ? " - " + me.trim() : "");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const initials = n => n.trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase();
+
+  function renderStatus() {
+    const s = $("status"), n = contacts.length;
+    s.className = "status " + (n ? "ready" : "setup");
+    s.innerHTML = '<span class="dot"></span>' + (n ? `Ready. ${n} emergency contact${n > 1 ? "s" : ""} saved.` : "Add at least one contact below before you need it.");
+  }
+  function renderChips() {
+    $("chips").innerHTML = TYPES.map(t => `<button type="button" data-id="${t.id}" aria-pressed="${t.id === type && !custom}">${t.label}</button>`).join("");
+    $("msg").value = base();
+  }
+  $("chips").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    type = b.dataset.id; custom = ""; save("sos-type", type); save("sos-custom", ""); renderChips();
+  });
+  $("msg").addEventListener("input", e => {
+    const v = e.target.value; custom = v === TYPES.find(t => t.id === type).text ? "" : v; save("sos-custom", custom);
+    document.querySelectorAll("#chips button").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.id === type && !custom)));
+  });
+  $("me").value = me;
+  $("me").addEventListener("input", e => { me = e.target.value; save("sos-me", me); });
+
+  function renderList() {
+    $("list").innerHTML = contacts.length
+      ? contacts.map((c, i) => `<div class="contact"><div class="avatar">${esc(initials(c.name))}</div><div class="who"><div class="name">${esc(c.name)}${i === 0 ? '<span class="tag">Primary</span>' : ""}</div><div class="num">${c.rel ? esc(c.rel) + " &middot; " : ""}+${esc(c.num)}</div></div><button class="del" data-i="${i}" type="button" aria-label="Remove ${esc(c.name)}">Remove</button></div>`).join("")
+      : `<p class="empty">No contacts yet. Add a friend or family member below.</p>`;
+    renderStatus();
+  }
+  $("list").addEventListener("click", e => {
+    const b = e.target.closest(".del"); if (!b) return;
+    contacts.splice(+b.dataset.i, 1); save("sos-contacts", contacts); renderList();
+  });
+  $("add").addEventListener("submit", e => {
+    e.preventDefault();
+    const name = $("cname").value.trim(), rel = $("crel").value.trim(), num = norm($("cnum").value);
+    if (!name || num.length < 10) { $("cnum").setCustomValidity("Enter a full phone number"); $("cnum").reportValidity(); return; }
+    $("cnum").setCustomValidity("");
+    contacts.push({ name, rel, num }); save("sos-contacts", contacts); renderList(); e.target.reset();
+  });
+  $("cnum").addEventListener("input", () => $("cnum").setCustomValidity(""));
+
+  function renderSheet() {
+    const enc = encodeURIComponent(message());
+    const done = contacts.filter(c => opened[c.num]).length;
+    $("progress").textContent = contacts.length ? `${done} of ${contacts.length} opened` : "";
+    $("people").innerHTML = contacts.length ? contacts.map(c => `
+      <div class="person ${opened[c.num] ? "done" : ""}">
+        <div class="ph"><div class="avatar">${esc(initials(c.name))}</div>
+          <div class="who"><div class="name">${esc(c.name)}</div><div class="num">${c.rel ? esc(c.rel) + " &middot; " : ""}+${esc(c.num)}</div></div>
+          ${opened[c.num] ? '<span class="opened">Opened</span>' : ""}</div>
+        <div class="actions">
+          <a class="act wa" data-n="${c.num}" href="https://wa.me/${c.num}?text=${enc}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="act call" data-n="${c.num}" href="tel:+${c.num}">Call</a>
+          <a class="act" data-n="${c.num}" href="sms:+${c.num}?body=${enc}">SMS</a>
+        </div>
+      </div>`).join("")
+      : `<div class="person"><div class="name">No saved contacts</div><div class="num">Close this and add one. Meanwhile you can call emergency services.</div></div>
+         <a class="act big" href="tel:112">Call 112 now</a>`;
+  }
+  function openSheet() {
+    opened = {}; $("preview").textContent = message(); renderSheet(); $("scrim").hidden = false;
+  }
+  $("people").addEventListener("click", e => {
+    const a = e.target.closest(".act[data-n]"); if (!a) return;
+    opened[a.dataset.n] = true;
+    setTimeout(renderSheet, 400);
+  });
+  $("sos").addEventListener("click", openSheet);
+  $("sos2").addEventListener("click", openSheet);
+  $("close").addEventListener("click", () => { $("scrim").hidden = true; });
+  $("scrim").addEventListener("click", e => { if (e.target === $("scrim")) $("scrim").hidden = true; });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $("scrim").hidden = true; });
+  $("copy").addEventListener("click", async () => {
+    const b = $("copy");
+    try { await navigator.clipboard.writeText(message()); b.textContent = "Copied"; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($("preview")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected, press copy"; }
+    setTimeout(() => b.textContent = "Copy message", 1800);
+  });
+
+  renderChips(); renderList();
+</script>
+
+</body>
+</html>
