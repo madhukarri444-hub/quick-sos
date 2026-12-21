@@ -290,20 +290,21 @@
       : pos ? "Location included in the message."
       : locErr === "denied" ? "Location is blocked, so the message has no location."
       : locErr ? "Location unavailable. Turn on GPS. Message goes without it."
+      : watchId === null ? "Location is not enabled, so the message goes without it."
       : "Getting your location. Buttons update when it is ready.";
   }
   function setLocStatus() {
     $("locStatus").textContent = !("geolocation" in navigator) ? "This browser cannot share location."
-      : locErr === "denied" ? "Blocked. Allow Location for this site in your browser settings, then reload."
+      : locErr === "denied" ? "Blocked. Android: tap the lock icon by the address, Permissions, Location, Allow. iPhone: Settings, Privacy, Location Services, Safari Websites, While Using. Then reload."
       : pos ? `On. Accuracy about ${Math.round(pos.acc)} m.`
       : watchId !== null ? "Getting your location..."
-      : "Off. Tap Enable once so SOS can include where you are.";
+      : "Not allowed yet. Tap Enable and choose Allow. SOS will not ask again after that.";
     updateLocLine();
   }
   function startLoc() {
     if (!("geolocation" in navigator) || watchId !== null) return;
     watchId = navigator.geolocation.watchPosition(p => {
-      pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; locErr = "";
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; locErr = ""; save("sos-locok", true);
       setLocStatus(); if (!$("scrim").hidden) renderSheet();
     }, err => {
       locErr = err.code === 1 ? "denied" : "unavail";
@@ -311,6 +312,10 @@
       setLocStatus(); if (!$("scrim").hidden) renderSheet();
     }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
     setLocStatus();
+  }
+  const locOk = load("sos-locok", false);
+  async function permState() {
+    try { return (await navigator.permissions.query({ name: "geolocation" })).state; } catch (e) { return "unknown"; }
   }
   function waitPos(ms) {
     return new Promise(res => { const t0 = Date.now(); (function chk() {
@@ -387,10 +392,11 @@
   });
   async function onSOS() {
     openSheet();
-    if (optLoc) startLoc();
+    const st = await permState();
+    if (optLoc && (st === "granted" || (st === "unknown" && locOk))) startLoc();
     if (optInstant && contacts.length) {
       const c = contacts[0];
-      if (optLoc && !pos) await waitPos(2000);
+      if (optLoc && !pos && watchId !== null) await waitPos(2000);
       opened[c.num] = true; renderSheet();
       location.href = `https://wa.me/${c.num}?text=${encodeURIComponent(message())}`;
     }
