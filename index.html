@@ -141,6 +141,12 @@
   .row { display: flex; gap: 8px; margin-top: 4px; }
   .row button { flex: 1; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 12px; font-weight: 500; cursor: pointer; }
   .note { font-size: .78rem; color: var(--muted); margin: 12px 0 0; }
+  .toggle { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; font-size: .92rem; line-height: 1.4; }
+  .toggle input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--sos); }
+  .ghost { width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 12px; font-weight: 600; cursor: pointer; margin-top: 4px; }
+  .locline { font-size: .8rem; color: var(--muted); margin: -6px 0 12px; }
+  .foot { text-align: center; color: var(--muted); font-size: .82rem; padding: 4px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; }
+  .foot a { color: var(--fg); font-weight: 600; text-underline-offset: 3px; }
   html { -webkit-text-size-adjust: 100%; }
   [hidden] { display: none !important; }
   .act, .seg button, .del, .row button, form button { min-height: 44px; }
@@ -219,12 +225,25 @@
     <div id="list"></div>
     <form id="add" autocomplete="off">
       <input id="cname" placeholder="Name" aria-label="Contact name" required maxlength="40">
-      <input id="crel" placeholder="Relation (optional)" aria-label="Relation" maxlength="24">
+      <input id="crel" placeholder="Relation" aria-label="Relation" maxlength="24">
       <input id="cnum" class="wide" placeholder="Phone, e.g. 9876543210" aria-label="Contact phone" inputmode="tel" required maxlength="18">
       <button type="submit">Save contact</button>
     </form>
     <p class="hint">Saved only on this phone. The first contact is marked Primary. 10-digit numbers get +91 added.</p>
   </section>
+  <section class="panel">
+    <h2>Location and speed</h2>
+    <label class="toggle"><input type="checkbox" id="optLoc"><span>Add my live location (Google Maps link) to the message</span></label>
+    <button class="ghost" id="enableLoc" type="button">Enable location now</button>
+    <p class="hint" id="locStatus"></p>
+    <label class="toggle"><input type="checkbox" id="optInstant"><span>Instant mode: SOS opens WhatsApp to my Primary contact straight away</span></label>
+  </section>
+
+  <footer class="foot">
+    <span>Built by Madhusudhanrao Karri</span>
+    <a href="https://github.com/madhukarri444-hub" target="_blank" rel="noopener">GitHub profile</a>
+    <a href="https://github.com/madhukarri444-hub/quick-sos" target="_blank" rel="noopener">Source code</a>
+  </footer>
 </main>
 
 <div class="sos-bar"><button type="button" id="sos2">SOS &middot; ALERT MY CONTACTS</button></div>
@@ -233,6 +252,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
     <div class="sheet-head"><h2 id="st">Alert your contacts</h2><span class="progress" id="progress"></span></div>
     <p class="msg" id="preview"></p>
+    <p class="locline" id="locline"></p>
     <div id="people"></div>
     <div class="row">
       <button type="button" id="copy">Copy message</button>
@@ -259,7 +279,43 @@
   const $ = id => document.getElementById(id);
   const norm = n => { const d = String(n).replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
   const base = () => (custom.trim() || TYPES.find(t => t.id === type).text);
-  const message = () => base() + (me.trim() ? " - " + me.trim() : "");
+  let optLoc = load("sos-optloc", true), optInstant = load("sos-optinstant", true);
+  let pos = null, watchId = null, locErr = "";
+  const mapLink = () => pos ? `https://maps.google.com/?q=${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` : "";
+  const message = () => base() + (me.trim() ? " - " + me.trim() : "") + (optLoc && pos ? "\nMy location: " + mapLink() : "");
+
+  function updateLocLine() {
+    const el = $("locline");
+    el.textContent = !optLoc ? "Location sharing is off."
+      : pos ? "Location included in the message."
+      : locErr === "denied" ? "Location is blocked, so the message has no location."
+      : locErr ? "Location unavailable. Turn on GPS. Message goes without it."
+      : "Getting your location. Buttons update when it is ready.";
+  }
+  function setLocStatus() {
+    $("locStatus").textContent = !("geolocation" in navigator) ? "This browser cannot share location."
+      : locErr === "denied" ? "Blocked. Allow Location for this site in your browser settings, then reload."
+      : pos ? `On. Accuracy about ${Math.round(pos.acc)} m.`
+      : watchId !== null ? "Getting your location..."
+      : "Off. Tap Enable once so SOS can include where you are.";
+    updateLocLine();
+  }
+  function startLoc() {
+    if (!("geolocation" in navigator) || watchId !== null) return;
+    watchId = navigator.geolocation.watchPosition(p => {
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; locErr = "";
+      setLocStatus(); if (!$("scrim").hidden) renderSheet();
+    }, err => {
+      locErr = err.code === 1 ? "denied" : "unavail";
+      if (err.code === 1) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      setLocStatus(); if (!$("scrim").hidden) renderSheet();
+    }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+    setLocStatus();
+  }
+  function waitPos(ms) {
+    return new Promise(res => { const t0 = Date.now(); (function chk() {
+      if (pos || locErr || Date.now() - t0 >= ms) res(); else setTimeout(chk, 100); })(); });
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const initials = n => n.trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase();
 
@@ -303,6 +359,7 @@
   $("cnum").addEventListener("input", () => $("cnum").setCustomValidity(""));
 
   function renderSheet() {
+    $("preview").textContent = message(); updateLocLine();
     const enc = encodeURIComponent(message());
     const done = contacts.filter(c => opened[c.num]).length;
     $("progress").textContent = contacts.length ? `${done} of ${contacts.length} opened` : "";
@@ -328,8 +385,21 @@
     opened[a.dataset.n] = true;
     setTimeout(renderSheet, 400);
   });
-  $("sos").addEventListener("click", openSheet);
-  $("sos2").addEventListener("click", openSheet);
+  async function onSOS() {
+    openSheet();
+    if (optLoc) startLoc();
+    if (optInstant && contacts.length) {
+      const c = contacts[0];
+      if (optLoc && !pos) await waitPos(2000);
+      opened[c.num] = true; renderSheet();
+      location.href = `https://wa.me/${c.num}?text=${encodeURIComponent(message())}`;
+    }
+  }
+  $("sos").addEventListener("click", onSOS);
+  $("sos2").addEventListener("click", onSOS);
+  $("optLoc").addEventListener("change", e => { optLoc = e.target.checked; save("sos-optloc", optLoc); if (optLoc) startLoc(); setLocStatus(); });
+  $("optInstant").addEventListener("change", e => { optInstant = e.target.checked; save("sos-optinstant", optInstant); });
+  $("enableLoc").addEventListener("click", () => { optLoc = true; $("optLoc").checked = true; save("sos-optloc", true); locErr = ""; startLoc(); });
   $("close").addEventListener("click", () => { $("scrim").hidden = true; });
   $("scrim").addEventListener("click", e => { if (e.target === $("scrim")) $("scrim").hidden = true; });
   document.addEventListener("keydown", e => { if (e.key === "Escape") $("scrim").hidden = true; });
@@ -341,6 +411,8 @@
   });
 
   renderChips(); renderList();
+  $("optLoc").checked = optLoc; $("optInstant").checked = optInstant; setLocStatus();
+  try { navigator.permissions.query({ name: "geolocation" }).then(r => { if (r.state === "granted" && optLoc) startLoc(); }); } catch (e) {}
 </script>
 
 </body>
