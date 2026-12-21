@@ -280,9 +280,10 @@
   const norm = n => { const d = String(n).replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
   const base = () => (custom.trim() || TYPES.find(t => t.id === type).text);
   let optLoc = load("sos-optloc", true), optInstant = load("sos-optinstant", true);
-  let pos = null, watchId = null, locErr = "";
+  let pos = (() => { const c = load("sos-lastpos", null); return c && Date.now() - c.t < 6 * 3600e3 ? c : null; })(), watchId = null, locErr = "";
+  const ageNote = () => { const m = pos && pos.t ? Math.round((Date.now() - pos.t) / 60000) : 0; return m >= 2 ? ` (last known, ${m} min ago)` : ""; };
   const mapLink = () => pos ? `https://maps.google.com/?q=${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}` : "";
-  const message = () => base() + (me.trim() ? " - " + me.trim() : "") + (optLoc && pos ? "\nMy location: " + mapLink() : "");
+  const message = () => base() + (me.trim() ? " - " + me.trim() : "") + (optLoc && pos ? "\nMy location" + ageNote() + ": " + mapLink() : "");
 
   function updateLocLine() {
     const el = $("locline");
@@ -301,17 +302,22 @@
       : "Not allowed yet. Tap Enable and choose Allow. SOS will not ask again after that.";
     updateLocLine();
   }
+  function gotFix(p) {
+    pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; locErr = "";
+    save("sos-locok", true); save("sos-lastpos", pos);
+    setLocStatus(); if (!$("scrim").hidden) renderSheet();
+  }
+  function fastFix() {
+    try { navigator.geolocation.getCurrentPosition(gotFix, () => {}, { enableHighAccuracy: false, maximumAge: 120000, timeout: 6000 }); } catch (e) {}
+  }
   function startLoc() {
     if (!("geolocation" in navigator) || watchId !== null) return;
-    watchId = navigator.geolocation.watchPosition(p => {
-      pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; locErr = ""; save("sos-locok", true);
-      setLocStatus(); if (!$("scrim").hidden) renderSheet();
-    }, err => {
+    watchId = navigator.geolocation.watchPosition(gotFix, err => {
       locErr = err.code === 1 ? "denied" : "unavail";
       if (err.code === 1) { navigator.geolocation.clearWatch(watchId); watchId = null; }
       setLocStatus(); if (!$("scrim").hidden) renderSheet();
-    }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
-    setLocStatus();
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+    fastFix(); setLocStatus();
   }
   const locOk = load("sos-locok", false);
   async function permState() {
@@ -396,7 +402,7 @@
     if (optLoc && (st === "granted" || (st === "unknown" && locOk))) startLoc();
     if (optInstant && contacts.length) {
       const c = contacts[0];
-      if (optLoc && !pos && watchId !== null) await waitPos(2000);
+      if (optLoc && !pos && watchId !== null) await waitPos(1200);
       opened[c.num] = true; renderSheet();
       location.href = `https://wa.me/${c.num}?text=${encodeURIComponent(message())}`;
     }
@@ -418,6 +424,7 @@
 
   renderChips(); renderList();
   $("optLoc").checked = optLoc; $("optInstant").checked = optInstant; setLocStatus();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && optLoc && watchId !== null) fastFix(); });
   try { navigator.permissions.query({ name: "geolocation" }).then(r => { if (r.state === "granted" && optLoc) startLoc(); }); } catch (e) {}
 </script>
 
